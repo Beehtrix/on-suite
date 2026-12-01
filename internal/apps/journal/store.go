@@ -90,8 +90,8 @@ func (st *Store) Do(ctx context.Context, fn func(*Ops) error) error {
 	return nil
 }
 
-// Entry is one journal entry with its tags. Mood and place arrive with J3
-// and J2.
+// Entry is one journal entry with its tags, place and photos. Mood arrives
+// with J3.
 type Entry struct {
 	ID, UserID  int64
 	Title, Body string
@@ -99,9 +99,16 @@ type Entry struct {
 	Date        string    // the local day of At, YYYY-MM-DD
 	Words       int
 	Tags        []string
+	Place       string
+	Lat, Lng    *float64
 	DeletedAt   *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// Photos is filled by Entry (loadEntry), in order.
+	Photos []Photo
+	// LeadPhoto (0 for none) and PhotoCount are filled by List.
+	LeadPhoto  int64
+	PhotoCount int
 }
 
 // querier is what *sql.DB and *sql.Tx share.
@@ -110,7 +117,7 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-const entryColumns = `id, user_id, title, body, entry_at, entry_date, word_count, deleted_at, created_at, updated_at`
+const entryColumns = `id, user_id, title, body, entry_at, entry_date, word_count, location_name, latitude, longitude, deleted_at, created_at, updated_at`
 
 // scanEntry reads one entryColumns row through scan, tags left empty.
 // sql.ErrNoRows passes through unwrapped.
@@ -119,8 +126,9 @@ func scanEntry(scan func(...any) error) (Entry, error) {
 		e                    Entry
 		at, created, updated string
 		deleted              sql.NullString
+		lat, lng             sql.NullFloat64
 	)
-	err := scan(&e.ID, &e.UserID, &e.Title, &e.Body, &at, &e.Date, &e.Words, &deleted, &created, &updated)
+	err := scan(&e.ID, &e.UserID, &e.Title, &e.Body, &at, &e.Date, &e.Words, &e.Place, &lat, &lng, &deleted, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, err
 	}
@@ -136,6 +144,9 @@ func scanEntry(scan func(...any) error) (Entry, error) {
 	if e.UpdatedAt, err = parseTime(updated); err != nil {
 		return Entry{}, fmt.Errorf("journal: updated_at: %w", err)
 	}
+	if lat.Valid && lng.Valid {
+		e.Lat, e.Lng = &lat.Float64, &lng.Float64
+	}
 	if deleted.Valid {
 		d, err := parseTime(deleted.String)
 		if err != nil {
@@ -146,7 +157,7 @@ func scanEntry(scan func(...any) error) (Entry, error) {
 	return e, nil
 }
 
-// loadEntry reads one of userID's live entries and its tags.
+// loadEntry reads one of userID's live entries, its tags and its photos.
 func loadEntry(ctx context.Context, q querier, userID, id int64) (Entry, error) {
 	e, err := scanEntry(q.QueryRowContext(ctx,
 		`SELECT `+entryColumns+` FROM journal_entries WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
@@ -175,6 +186,10 @@ func loadEntry(ctx context.Context, q querier, userID, id int64) (Entry, error) 
 	if err := rows.Err(); err != nil {
 		return Entry{}, fmt.Errorf("journal: read entry tags: %w", err)
 	}
+	_ = rows.Close()
+	if e.Photos, err = loadPhotos(ctx, q, e.ID); err != nil {
+		return Entry{}, err
+	}
 	return e, nil
 }
 
@@ -184,13 +199,13 @@ func (st *Store) Entry(ctx context.Context, userID, id int64) (Entry, error) {
 	return loadEntry(ctx, st.db, userID, id)
 }
 
-// Create saves a new entry and its tags as one write.
+// Create saves a new entry, its tags and its photos as one write.
 func (o *Ops) Create(ctx context.Context, userID int64, f EntryFields) (Entry, error) {
 	now := formatTime(o.now())
 	res, err := o.tx.ExecContext(ctx,
-		`INSERT INTO journal_entries (user_id, title, body, word_count, entry_at, entry_date, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, f.Title, f.Body, f.Words, formatTime(f.At), entryDate(f.At, time.Local), now, now)
+		`INSERT INTO journal_entries (user_id, title, body, word_count, entry_at, entry_date, location_name, latitude, longitude, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, f.Title, f.Body, f.Words, formatTime(f.At), entryDate(f.At, time.Local), f.Place, f.Lat, f.Lng, now, now)
 	if err != nil {
 		return Entry{}, fmt.Errorf("journal: create entry: %w", err)
 	}
@@ -201,17 +216,24 @@ func (o *Ops) Create(ctx context.Context, userID int64, f EntryFields) (Entry, e
 	if err := o.setTags(ctx, userID, id, f.Tags); err != nil {
 		return Entry{}, err
 	}
+	if len(f.Photos) > 0 {
+		if err := o.setPhotos(ctx, userID, id, f.Photos); err != nil {
+			return Entry{}, err
+		}
+	}
 	return loadEntry(ctx, o.tx, userID, id)
 }
 
-// Update rewrites one of userID's live entries and its tags. Missing,
+// Update rewrites one of userID's live entries, its tags and its photos:
+// f.Photos is the whole list, so photos it leaves out are deleted. Missing,
 // trashed and other people's entries are ErrNotFound.
 func (o *Ops) Update(ctx context.Context, userID, id int64, f EntryFields) (Entry, error) {
 	res, err := o.tx.ExecContext(ctx,
 		`UPDATE journal_entries
-		    SET title = ?, body = ?, word_count = ?, entry_at = ?, entry_date = ?, updated_at = ?
+		    SET title = ?, body = ?, word_count = ?, entry_at = ?, entry_date = ?,
+		        location_name = ?, latitude = ?, longitude = ?, updated_at = ?
 		  WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-		f.Title, f.Body, f.Words, formatTime(f.At), entryDate(f.At, time.Local), formatTime(o.now()), id, userID)
+		f.Title, f.Body, f.Words, formatTime(f.At), entryDate(f.At, time.Local), f.Place, f.Lat, f.Lng, formatTime(o.now()), id, userID)
 	if err != nil {
 		return Entry{}, fmt.Errorf("journal: update entry: %w", err)
 	}
@@ -224,6 +246,9 @@ func (o *Ops) Update(ctx context.Context, userID, id int64, f EntryFields) (Entr
 		return Entry{}, err
 	}
 	if err := o.pruneTags(ctx, userID); err != nil {
+		return Entry{}, err
+	}
+	if err := o.setPhotos(ctx, userID, id, f.Photos); err != nil {
 		return Entry{}, err
 	}
 	return loadEntry(ctx, o.tx, userID, id)
@@ -257,7 +282,8 @@ type ListFilter struct {
 // List returns one page of userID's live entries, newest first by day, then
 // time, then id, and whether older ones remain. Before is read as a
 // position only; an unknown or foreign id gives the first page. Tags for
-// the whole page come in one extra query.
+// the whole page come in one extra query; LeadPhoto and PhotoCount come
+// with each row, Photos stays empty.
 func (st *Store) List(ctx context.Context, userID int64, f ListFilter) ([]Entry, bool, error) {
 	limit := f.Limit
 	if limit <= 0 {
@@ -299,7 +325,9 @@ func (st *Store) List(ctx context.Context, userID int64, f ListFilter) ([]Entry,
 	args = append(args, limit+1)
 
 	// Every column is qualified: journal_search shares title and body.
-	cols := "e." + strings.ReplaceAll(entryColumns, ", ", ", e.")
+	cols := "e." + strings.ReplaceAll(entryColumns, ", ", ", e.") +
+		`, (SELECT p.id FROM journal_photos p WHERE p.entry_id = e.id ORDER BY p.position, p.id LIMIT 1)` +
+		`, (SELECT count(*) FROM journal_photos p WHERE p.entry_id = e.id)`
 	rows, err := st.db.QueryContext(ctx,
 		`SELECT `+cols+` FROM `+from.String()+` WHERE `+strings.Join(where, " AND ")+
 			` ORDER BY e.entry_date DESC, e.entry_at DESC, e.id DESC LIMIT ?`, args...)
@@ -310,10 +338,13 @@ func (st *Store) List(ctx context.Context, userID int64, f ListFilter) ([]Entry,
 
 	var entries []Entry
 	for rows.Next() {
-		e, err := scanEntry(rows.Scan)
+		var lead sql.NullInt64
+		var count int
+		e, err := scanEntry(func(dest ...any) error { return rows.Scan(append(dest, &lead, &count)...) })
 		if err != nil {
 			return nil, false, err
 		}
+		e.LeadPhoto, e.PhotoCount = lead.Int64, count
 		entries = append(entries, e)
 	}
 	if err := rows.Err(); err != nil {

@@ -113,16 +113,84 @@ func TestParseCountsWords(t *testing.T) {
 }
 
 func TestIsShort(t *testing.T) {
-	if !isShort("", strings.Repeat("a", 400)) {
+	if !isShort("", strings.Repeat("a", 400), 0) {
 		t.Error("400 runes should be short")
 	}
-	if isShort("", strings.Repeat("a", 401)) {
+	if isShort("", strings.Repeat("a", 401), 0) {
 		t.Error("401 runes should not be short")
 	}
-	if isShort("T", "hi") {
+	if isShort("T", "hi", 0) {
 		t.Error("titled entry should not be short")
 	}
-	if !isShort("", strings.Repeat("ש", 400)) {
+	if !isShort("", strings.Repeat("ש", 400), 0) {
 		t.Error("400 Hebrew runes should be short")
 	}
+	if isShort("", "hi", 1) {
+		t.Error("an entry with a photo should not be short")
+	}
+}
+
+func TestParsePlace(t *testing.T) {
+	loc := melbourne(t)
+	in := func(place, lat, lng string) EntryInput {
+		return EntryInput{Body: "x", Date: "2026-12-01", Time: "10:00", Place: place, Lat: lat, Lng: lng}
+	}
+	if _, err := in(strings.Repeat("é", 121), "", "").Parse(loc); !hasField(err, "place") {
+		t.Errorf("121-rune place: err = %v, want a place error", err)
+	}
+	if _, err := in(strings.Repeat("é", 120), "", "").Parse(loc); err != nil {
+		t.Errorf("120-rune place: %v", err)
+	}
+	got, err := in("  Home  ", "", "").Parse(loc)
+	if err != nil || got.Place != "Home" || got.Lat != nil || got.Lng != nil {
+		t.Errorf("Home = %+v, %v", got, err)
+	}
+	got, err = in("", "-37.8136", "144.9631").Parse(loc)
+	if err != nil || got.Lat == nil || got.Lng == nil || *got.Lat != -37.8136 || *got.Lng != 144.9631 {
+		t.Errorf("Melbourne = %+v, %v", got, err)
+	}
+	got, err = in("", "0", "0").Parse(loc)
+	if err != nil || got.Lat == nil || got.Lng == nil || *got.Lat != 0 || *got.Lng != 0 {
+		t.Errorf("zero = %+v, %v", got, err)
+	}
+	for _, c := range [][2]string{{"48.8", ""}, {"abc", "2"}, {"91", "0"}, {"0", "-181"}, {"NaN", "0"}, {"48,85", "2"}} {
+		_, err := in("", c[0], c[1]).Parse(loc)
+		var verr *ValidationError
+		if !errors.As(err, &verr) || verr.Fields["coords"] != "Those coordinates don't look right." {
+			t.Errorf("coords %q: err = %v", c, err)
+		}
+	}
+}
+
+func TestParsePhotos(t *testing.T) {
+	in := EntryInput{Body: "x", Date: "2026-12-01", Time: "10:00"}
+	for i := int64(1); i <= 10; i++ {
+		in.Photos = append(in.Photos, PhotoInput{ID: i, Caption: "  cap  "})
+	}
+	got, err := in.Parse(time.UTC)
+	if err != nil || len(got.Photos) != 10 || got.Photos[0].Caption != "cap" || got.Photos[9].ID != 10 {
+		t.Fatalf("ten photos = %+v, %v", got.Photos, err)
+	}
+
+	in.Photos = append(in.Photos, PhotoInput{ID: 11})
+	_, err = in.Parse(time.UTC)
+	var verr *ValidationError
+	if !errors.As(err, &verr) || verr.Fields["photos"] != "An entry can have up to 10 photos." {
+		t.Errorf("eleven photos: err = %v", err)
+	}
+
+	in.Photos = []PhotoInput{{ID: 1, Caption: strings.Repeat("é", 200)}}
+	if _, err := in.Parse(time.UTC); err != nil {
+		t.Errorf("200-rune caption: %v", err)
+	}
+	in.Photos = []PhotoInput{{ID: 1, Caption: strings.Repeat("é", 201)}}
+	_, err = in.Parse(time.UTC)
+	if !errors.As(err, &verr) || verr.Fields["photos"] != "Keep captions to 200 characters or fewer." {
+		t.Errorf("201-rune caption: err = %v", err)
+	}
+}
+
+func hasField(err error, field string) bool {
+	var verr *ValidationError
+	return errors.As(err, &verr) && verr.Fields[field] != ""
 }

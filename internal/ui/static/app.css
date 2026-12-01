@@ -5223,6 +5223,29 @@ main:has(.books-home) { max-width: none; padding: 0; }
 	border-top: 1px solid var(--c-border);
 	padding-top: var(--s-2);
 }
+.journal-quick-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+}
+.journal-quick-file {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s-1);
+	max-width: 12rem;
+	font-size: 0.875rem;
+	color: var(--c-text-dim);
+}
+.journal-quick-file[hidden] { display: none; }
+.journal-quick-file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.journal-quick-photo:focus-within {
+	outline: var(--ring);
+	outline-offset: 2px;
+}
 .journal-error { color: var(--c-danger); margin: 0; }
 .journal-notice {
 	display: flex;
@@ -5556,6 +5579,74 @@ main:has(.books-home) { max-width: none; padding: 0; }
 	padding-top: var(--s-2);
 }
 .journal-compose-bar .journal-preview-btn[hidden] { display: none; }
+
+/* Place and photos in the composer's details. */
+.journal-icon-btn[hidden] { display: none; }
+/* The Photos row is tall: its label sits at the top, by the first tile. */
+.journal-details-label { align-self: start; }
+.journal-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.journal-place input[name="place"] { flex: 1 1 12rem; max-width: 20rem; }
+.journal-place .journal-field-error { flex: 1 1 100%; margin: 0; }
+.journal-coords { font-family: var(--font-mono); font-size: 11px; color: var(--c-text-faint); }
+.journal-coords[hidden] { display: none; }
+.journal-geo-status { font-size: 12px; color: var(--c-text-dim); }
+.journal-photos { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-start; }
+.journal-photo { width: 64px; display: flex; flex-direction: column; gap: 4px; }
+.journal-photo img {
+	display: block;
+	width: 64px;
+	height: auto;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	border: 1px solid var(--c-border-firm);
+}
+/* An upload on its way: an empty tile until the server's tile replaces it. */
+.journal-photo-pending {
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: 4 / 3;
+	border: 1px dashed var(--c-border-firm);
+	font-size: 11px;
+	color: var(--c-text-faint);
+	text-align: center;
+}
+.journal-photo input[type="text"] { width: 100%; min-width: 0; padding: 2px 4px; font-size: 11px; }
+.journal-photo-actions { display: flex; justify-content: space-between; }
+.journal-photo-actions[hidden] { display: none; }
+.journal-photo-actions .journal-icon-btn { width: 1.25rem; height: 1.25rem; }
+.journal-photo-add {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 64px;
+	aspect-ratio: 4 / 3;
+	border: 1px dashed var(--c-border-firm);
+	color: var(--c-text-faint);
+	cursor: pointer;
+}
+.journal-photo-add:hover { color: var(--c-text); }
+.journal-photo-add[hidden] { display: none; }
+/* The picker itself is visually hidden but takes keyboard focus: ring the
+ * add tile while it has it, as .notes-import does for its file input. */
+.journal-details-grid:has(#journal-photo-input:focus-visible) .journal-photo-add {
+	outline: var(--ring);
+	outline-offset: 2px;
+}
+.journal-exif {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s-2);
+	margin-top: var(--s-2);
+	padding: 4px 8px;
+	border: 1px solid var(--swatch-line);
+	background: var(--swatch-soft);
+	color: var(--c-text);
+	font-size: 12px;
+}
+.journal-exif[hidden] { display: none; }
+.journal-exif-detail { color: var(--c-text-dim); }
+.journal-exif .journal-link-btn { font-weight: 600; }
 .journal-wordcount { display: none; font-size: 12px; color: var(--c-text-faint); margin-right: var(--s-2); }
 #journal-fs:checked ~ .journal-compose .journal-wordcount { display: inline; }
 .journal-cancel { color: var(--c-text-dim); font-size: var(--fs-sm); margin-right: var(--s-2); text-decoration: none; }
@@ -5593,6 +5684,76 @@ main:has(#journal-fs:checked) .journal-compose { border-radius: 0; min-height: 1
 #journal-fs:checked ~ .journal-compose .journal-fs-leave { display: inline-flex; }
 #journal-fs:focus-visible ~ .journal-compose .journal-compose-top { outline: 2px solid var(--swatch-line); outline-offset: 2px; }
 
+/* Photos in the reading view and on the timeline. */
+.journal-hero { margin: 0 0 var(--s-4); }
+.journal-hero a { display: block; }
+.journal-hero img {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-height: 70vh;
+	object-fit: cover;
+	border: 1px solid var(--c-border);
+	background: var(--c-bg-inset);
+}
+.journal-hero figcaption,
+.journal-lightbox p {
+	margin: 6px 0 0;
+	font: italic 0.8125rem/1.4 var(--font-body);
+	color: var(--c-text-dim);
+	overflow-wrap: anywhere;
+}
+.journal-photo-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: 2px;
+	margin: 0 0 var(--s-4);
+}
+.journal-photo-grid a { display: block; }
+.journal-photo-grid img {
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	height: auto;
+	object-fit: cover;
+	background: var(--c-bg-inset);
+}
+.journal-lightbox {
+	max-width: min(96vw, 64rem);
+	max-height: 96vh;
+	padding: var(--s-3);
+	border: var(--border);
+	color: var(--c-text);
+	background: var(--c-bg);
+}
+.journal-lightbox::backdrop { background: rgba(0, 0, 0, 0.75); }
+.journal-lightbox img {
+	display: block;
+	max-width: 100%;
+	max-height: 80vh;
+	margin: 0 auto;
+	object-fit: contain;
+}
+.journal-lightbox p[hidden] { display: none; }
+.journal-lightbox-close { position: absolute; top: 4px; right: 4px; z-index: 1; background: var(--c-bg); }
+.journal-lead { min-width: 0; }
+.journal-lead.has-thumb {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 132px;
+	gap: 14px;
+	align-items: start;
+}
+.journal-lead-thumb { display: block; }
+.journal-lead-thumb img {
+	display: block;
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	height: auto;
+	object-fit: cover;
+	border: 1px solid var(--c-border);
+	background: var(--c-bg-inset);
+}
+
 /* A touch screen has no hover to reveal the faint icons: keep them readable.
  * After the journal base rules, since an earlier hover: none block would lose. */
 @media (hover: none) {
@@ -5607,6 +5768,8 @@ main:has(#journal-fs:checked) .journal-compose { border-radius: 0; min-height: 1
 	.journal-trash-left { grid-column: 1; }
 	.journal-trash-actions { grid-column: 1 / -1; }
 	.journal-read-title { font-size: 1.75rem; }
+	.journal-lead.has-thumb { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+	.journal-lead-thumb { order: -1; max-width: 16rem; }
 	.journal-compose { padding-inline: var(--s-3); }
 	.journal-compose .journal-title-input { font-size: 1.625rem; }
 	.journal-details-grid { grid-template-columns: minmax(0, 1fr); }
