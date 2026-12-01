@@ -3,8 +3,8 @@
 // docs/superpowers/specs/2026-09-27-documentation-design.md).
 //
 // The same Markdown reads correctly on GitHub: relative page links and
-// images are rewritten here to their /help URLs. It is the only importer of
-// goldmark (see TestGoldmarkIsContained in internal/arch).
+// images are rewritten here to their /help URLs. With internal/platform/markdown it
+// is one of two importers of goldmark (see TestGoldmarkIsContained in internal/arch).
 package help
 
 import (
@@ -39,6 +39,7 @@ var order = []struct{ Slug, Label string }{
 	{"books", "ON Books"},
 	{"flash", "ON Flash"},
 	{"focus", "ON Focus"},
+	{"journal", "ON Journal"},
 	{"ai-assistants", "AI assistants"},
 	{"admin", "Administration"},
 	{"changelog", "What's new"},

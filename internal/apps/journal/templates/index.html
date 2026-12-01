@@ -1,0 +1,20 @@
+{{define "head"}}<script src="/journal/journal.js" defer></script>{{end}}
+
+{{define "content"}}
+<div class="journal-page stack {{appColor "journal"}}">
+	{{template "journal-head" (dict "Filters" .Data "Current" true)}}
+	{{with .Data}}
+	{{if .Trashed}}
+	<div class="journal-notice" role="status">
+		<span>Entry moved to trash</span>
+		<form method="post" action="/journal/restore/{{.Trashed}}">
+			<input type="hidden" name="{{csrfField}}" value="{{.Shell.CSRFToken}}">
+			<button type="submit" class="quiet">Undo</button>
+		</form>
+	</div>
+	{{end}}
+	{{template "journal-quick" .}}
+	{{template "journal-stream" .}}
+	{{end}}
+</div>
+{{end}}
