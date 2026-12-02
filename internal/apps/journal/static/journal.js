@@ -358,6 +358,28 @@
 		});
 	}
 
+	// ---- mood clear link ----------------------------------------------------
+	// The clear link's href is baked at page load from the then-current search
+	// and tag. Search and the tag select swap only #journal-stream, so without
+	// this the link keeps the values from load. Rebuild it from the form.
+	function moodClearLink() {
+		var form = $(".journal-filters");
+		var clear = form && $(".journal-mood-filter a[aria-label]", form);
+		if (!clear) return;
+		function sync() {
+			var q = (form.elements.q && form.elements.q.value || "").trim();
+			var tag = form.elements.tag && form.elements.tag.value || "";
+			var v = new URLSearchParams();
+			if (q) v.set("q", q);
+			if (tag) v.set("tag", tag);
+			var qs = v.toString();
+			clear.setAttribute("href", qs ? "/journal/?" + qs : "/journal/");
+		}
+		form.addEventListener("input", sync);
+		form.addEventListener("change", sync);
+		sync();
+	}
+
 	// ---- prompt -------------------------------------------------------------
 	// The quiet line above the title. Its buttons need script, so they start
 	// hidden. Dismiss is remembered for the rest of the day (local date); Use
@@ -813,6 +835,7 @@
 		fullScreen();
 		drafts();
 		moodChips();
+		moodClearLink();
 		promptLine();
 		templatePicker();
 		savedDraft();
