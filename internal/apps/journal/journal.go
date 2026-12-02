@@ -13,6 +13,7 @@ var (
 	_ app.App       = (*App)(nil)
 	_ app.Scheduler = (*App)(nil)
 	_ app.Stater    = (*App)(nil)
+	_ app.Exporter  = (*App)(nil)
 )
 
 //go:embed templates/*.html
@@ -79,6 +80,10 @@ func (a *App) Mount(r *app.Router, deps app.Deps) {
 	r.HandleFunc("GET /templates/edit/{id}", a.templateEdit)
 	r.HandleFunc("POST /templates/edit/{id}", a.templateUpdate)
 	r.HandleFunc("POST /templates/delete/{id}", a.templateDelete)
+	r.HandleFunc("GET /archive", a.archive)
+	r.HandleFunc("GET /archive/export", a.archiveExport)
+	r.RegisterBodyLimit("POST /archive/import", archiveBodyLimit)
+	r.HandleFunc("POST /archive/import", a.archiveImport)
 	r.HandleFunc("GET /e/{id}", a.read)
 	r.HandleFunc("POST /trash/{id}", a.trashEntry)
 	r.HandleFunc("POST /restore/{id}", a.restore)

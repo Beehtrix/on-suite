@@ -99,23 +99,64 @@ func ProcessPhoto(data []byte, loc *time.Location) (ProcessedPhoto, error) {
 		return ProcessedPhoto{}, photoErr("That photo couldn't be made small enough.")
 	}
 
-	thumbImg := full
-	if longEdge(full) > thumbEdge {
-		thumbImg = scaleOnto(full, thumbEdge)
-	}
-	var tb bytes.Buffer
-	if err := jpeg.Encode(&tb, thumbImg, &jpeg.Options{Quality: 80}); err != nil {
+	thumb, err := makeThumb(full)
+	if err != nil {
 		return ProcessedPhoto{}, photoErr("That photo couldn't be read.")
 	}
 
 	sum := sha256.Sum256(out)
 	b := full.Bounds()
 	return ProcessedPhoto{
-		JPEG: out, Thumb: tb.Bytes(),
+		JPEG: out, Thumb: thumb,
 		Width: b.Dx(), Height: b.Dy(),
 		SHA256: hex.EncodeToString(sum[:]),
 		Exif:   ex,
 	}, nil
+}
+
+// badArchivePhoto is the one message for any archive photo the journal
+// won't take back.
+const badArchivePhoto = "A photo in the archive is missing or isn't valid."
+
+// RebuildThumb takes a photo back from an archive: it must already be what
+// the journal stores (a JPEG of at most 1 MB and 2048 px on the long edge),
+// and is kept byte-for-byte; only its thumbnail is made afresh. Anything
+// else is a *PhotoError.
+func RebuildThumb(jpegData []byte) (ProcessedPhoto, error) {
+	if len(jpegData) > maxStoredBytes || http.DetectContentType(jpegData) != "image/jpeg" {
+		return ProcessedPhoto{}, photoErr(badArchivePhoto)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(jpegData))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || max(cfg.Width, cfg.Height) > storedEdge {
+		return ProcessedPhoto{}, photoErr(badArchivePhoto)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(jpegData))
+	if err != nil {
+		return ProcessedPhoto{}, photoErr(badArchivePhoto)
+	}
+	thumb, err := makeThumb(img)
+	if err != nil {
+		return ProcessedPhoto{}, photoErr(badArchivePhoto)
+	}
+	sum := sha256.Sum256(jpegData)
+	return ProcessedPhoto{
+		JPEG: jpegData, Thumb: thumb,
+		Width: cfg.Width, Height: cfg.Height,
+		SHA256: hex.EncodeToString(sum[:]),
+	}, nil
+}
+
+// makeThumb is img's thumbnail: at most thumbEdge on the long edge, as a
+// quality-80 JPEG.
+func makeThumb(img image.Image) ([]byte, error) {
+	if longEdge(img) > thumbEdge {
+		img = scaleOnto(img, thumbEdge)
+	}
+	var tb bytes.Buffer
+	if err := jpeg.Encode(&tb, img, &jpeg.Options{Quality: 80}); err != nil {
+		return nil, err
+	}
+	return tb.Bytes(), nil
 }
 
 func longEdge(img image.Image) int {
