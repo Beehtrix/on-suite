@@ -28,14 +28,25 @@ page, and add or remove its tags. It can't delete anything.
 
 Articles and saved pages were written by other people. ON Suite hands
 their text to the assistant as outside content, so a web page can't give
-the assistant instructions. More apps will follow.
+the assistant instructions.
+
+Your **ON Journal** is there too: an assistant can list, read and search
+your entries, show what you wrote on this day in earlier years, and tell
+you about your streaks and how you've been feeling. If you tick **Add
+entries**, it can also add a new entry, dated today or an earlier day.
+It can't edit or delete anything, and it never sees your trash.
+If you connected an assistant or made a personal token before ON Journal
+was added, disconnect it and connect it again (or make a new token) and
+tick the Journal boxes; until then the assistant can't see your journal.
+More apps will follow.
 
 For example, you can say "I'm on page 120 of Dune", "I finished Dune,
 five stars", "save this quote from Dune: ...", "add milk to my groceries
 list", "remind me to call Sam on Friday", "what's due this week?",
 "tick off call Sam", "what's new in my feeds?", "summarise the article
 about tapirs", "save this link to Later as recipes" or "tag that one
-travel".
+travel", "add to my journal: a long walk by the river today", "what did I
+write this time last year?" or "how many days did I write this month?".
 
 An assistant only ever sees **your** things, never anyone else's in your
 household, and only the parts you allow when you connect it.
@@ -122,10 +133,10 @@ The screen is titled **An assistant wants to access your ON Suite**.
 
 An assistant you connected before can only make changes if you ticked
 **Update books** (for ON Books), **Add notes** (for ON Notes), **Mark
-read / star** (for ON Reader) or **Save / archive** (for ON Later) when
-you connected it. Check **Connected assistants** on
-your Account page to see what each one can do; to change that, disconnect
-it and connect it again.
+read / star** (for ON Reader), **Save / archive** (for ON Later) or
+**Add entries** (for ON Journal) when you connected it. Check
+**Connected assistants** on your Account page to see what each one can
+do; to change that, disconnect it and connect it again.
 
 Only allow what you need. You can change your mind at any time by
 disconnecting and connecting again.

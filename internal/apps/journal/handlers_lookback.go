@@ -1,6 +1,7 @@
 package journal
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -166,69 +167,86 @@ func hasMoods(m []MoodShare) bool {
 	return false
 }
 
+// statsFacts is what the Stats page and the journal_stats tool both report,
+// read once so the two agree.
+type statsFacts struct {
+	Today  string
+	Now    time.Time // Today at noon UTC, for day arithmetic
+	From30 string    // first day of the last 30
+	// Days are the days with entries up to today, ascending; Words their words.
+	Days       []string
+	Words      map[string]int
+	Totals     EntryTotals
+	M30, MAll  map[string]int
+	MonthStart string
+	YearStart  string
+}
+
+// loadStats reads userID's streak days, totals and mood counts as of the
+// store clock's local day. Future-dated and trashed entries never count.
+func (a *App) loadStats(ctx context.Context, userID int64) (statsFacts, error) {
+	today := a.today()
+	now, _ := parseDay(today)
+	f := statsFacts{Today: today, Now: now, From30: addDays(now, -29).Format(dayLayout)}
+	f.MonthStart = now.Format(monthLayout) + "-01"
+	f.YearStart = now.Format("2006") + "-01-01"
+	dw, err := a.store.DailyWords(ctx, userID)
+	if err != nil {
+		return f, err
+	}
+	if f.Totals, err = a.store.EntryTotals(ctx, userID, today); err != nil {
+		return f, err
+	}
+	if f.M30, err = a.store.MoodCounts(ctx, userID, f.From30, today); err != nil {
+		return f, err
+	}
+	if f.MAll, err = a.store.MoodCounts(ctx, userID, "", today); err != nil {
+		return f, err
+	}
+	f.Words = make(map[string]int, len(dw))
+	for _, d := range dw {
+		if d.Date > today {
+			continue
+		}
+		f.Days = append(f.Days, d.Date)
+		f.Words[d.Date] = d.Words
+	}
+	return f, nil
+}
+
 // stats is the streaks, totals, heatmap and mood page (J4).
 func (a *App) stats(w http.ResponseWriter, r *http.Request) {
 	userID, ok := a.userID(w, r)
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	today := a.today()
-	now, _ := parseDay(today)
-	dw, err := a.store.DailyWords(ctx, userID)
+	f, err := a.loadStats(r.Context(), userID)
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	totals, err := a.store.EntryTotals(ctx, userID, today)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	from30 := addDays(now, -29).Format(dayLayout)
-	m30, err := a.store.MoodCounts(ctx, userID, from30, today)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	mAll, err := a.store.MoodCounts(ctx, userID, "", today)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-
-	var days []string
-	words := make(map[string]int, len(dw))
-	for _, d := range dw {
-		if d.Date > today {
-			continue
-		}
-		days = append(days, d.Date)
-		words[d.Date] = d.Words
-	}
-	cols := Heatmap(words, today, 52)
+	cols := Heatmap(f.Words, f.Today, 52)
 	first, _ := parseDay(cols[0][0].Date)
 	first26, _ := parseDay(cols[26][0].Date)
-	monthStart := now.Format(monthLayout) + "-01"
-	written := DaysWritten(days, monthStart, today)
+	written := DaysWritten(f.Days, f.MonthStart, f.Today)
 
 	v := StatsView{
-		Streak:     groupDigits(CurrentStreak(days, today)),
-		Longest:    groupDigits(LongestStreak(days)),
+		Streak:     groupDigits(CurrentStreak(f.Days, f.Today)),
+		Longest:    groupDigits(LongestStreak(f.Days)),
 		MonthDays:  groupDigits(written),
-		MonthName:  now.Format("January"),
-		Entries:    groupDigits(totals.Entries),
-		Words:      groupDigits(totals.Words),
+		MonthName:  f.Now.Format("January"),
+		Entries:    groupDigits(f.Totals.Entries),
+		Words:      groupDigits(f.Totals.Words),
 		Columns:    cols,
-		HeatLabel:  heatLabel(DaysWritten(days, cols[0][0].Date, today)),
+		HeatLabel:  heatLabel(DaysWritten(f.Days, cols[0][0].Date, f.Today)),
 		FirstLong:  strings.ToUpper(first.Format("Jan 2006")),
 		FirstShort: strings.ToUpper(first26.Format("Jan 2006")),
-		Last:       strings.ToUpper(now.Format("Jan 2006")),
-		Mood30:     MoodShares(m30),
-		MoodAll:    MoodShares(mAll),
+		Last:       strings.ToUpper(f.Now.Format("Jan 2006")),
+		Mood30:     MoodShares(f.M30),
+		MoodAll:    MoodShares(f.MAll),
 	}
 	v.Has30, v.HasAll = hasMoods(v.Mood30), hasMoods(v.MoodAll)
-	n30 := DaysWritten(days, from30, today)
+	n30 := DaysWritten(f.Days, f.From30, f.Today)
 	switch {
 	case n30 == 0:
 		v.Encourage = "Nothing in the last 30 days — today is a good day to start."
