@@ -5,7 +5,7 @@
 <div class="journal-page journal-composer {{appColor "journal"}}">
 	<input type="checkbox" id="journal-fs" class="visually-hidden" aria-label="Full screen">
 	<h1 class="visually-hidden">{{if .ID}}Edit entry{{else}}New entry{{end}}</h1>
-	<form class="journal-compose" method="post" action="{{if .ID}}/journal/edit/{{.ID}}{{else}}/journal/new{{end}}" data-draft-key="{{.DraftKey}}" autocomplete="off">
+	<form class="journal-compose" method="post" action="{{if .ID}}/journal/edit/{{.ID}}{{else}}/journal/new{{end}}" data-draft-key="{{.DraftKey}}"{{if .Prefilled}} data-prefilled="template"{{end}} autocomplete="off">
 		<input type="hidden" name="{{csrfField}}" value="{{.Shell.CSRFToken}}">
 		<div class="journal-compose-top">
 			<a class="journal-back" href="{{.CancelURL}}">← {{if .ID}}Entry{{else}}Journal{{end}}</a>
@@ -22,6 +22,7 @@
 			<button type="button" data-md="olist" aria-label="Numbered list" title="Numbered list">1.</button>
 			<button type="button" data-md="link" aria-label="Link" title="Link">Link</button>
 		</div>
+		{{with .Prompt}}{{template "journal-prompt" .}}{{end}}
 		<label class="visually-hidden" for="journal-title">Title</label>
 		<input type="text" id="journal-title" class="journal-title-input" name="title" value="{{.In.Title}}" placeholder="Title, if you like" maxlength="200" dir="auto" autocomplete="off">
 		{{with .Errors.title}}<p class="journal-field-error" role="alert">{{.}}</p>{{end}}
@@ -36,6 +37,11 @@
 						<input type="time" id="journal-time" name="time" aria-label="Time" value="{{.In.Time}}" required>
 						{{with .Errors.date}}<p class="journal-field-error" role="alert">{{.}}</p>{{end}}
 						{{with .Errors.time}}<p class="journal-field-error" role="alert">{{.}}</p>{{end}}
+					</div>
+					<span class="journal-details-label">Mood</span>
+					<div>
+						{{template "journal-mood-chips" (dict "Name" "mood" "Current" .In.Mood "IDPrefix" "journal-mood")}}
+						{{with .Errors.mood}}<p class="journal-field-error" role="alert">{{.}}</p>{{end}}
 					</div>
 					<label for="journal-tags">Tags</label>
 					<div>
@@ -53,6 +59,14 @@
 						{{with .Errors.place}}<p class="journal-field-error" role="alert">{{.}}</p>{{end}}
 						{{with .Errors.coords}}<p class="journal-field-error" role="alert">{{.}}</p>{{end}}
 					</div>
+					<label for="journal-template" hidden>Template</label>
+					<div>
+						<select id="journal-template" hidden>
+							<option value="">None</option>
+							<optgroup label="Built-in">{{range .Starters}}<option value="{{.Value}}" data-body="{{.Body}}" data-tags="{{.Tags}}">{{.Name}}</option>{{end}}</optgroup>
+							{{if .Custom}}<optgroup label="Yours">{{range .Custom}}<option value="{{.Value}}" data-body="{{.Body}}" data-tags="{{.Tags}}">{{.Name}}</option>{{end}}</optgroup>{{end}}
+						</select>
+					</div>
 					<span class="journal-details-label">Photos</span>
 					<div>
 						<div class="journal-photos" id="journal-photos">
@@ -65,6 +79,7 @@
 					</div>
 				</div>
 			</details>
+			{{if .Prefilled}}<span class="journal-draft journal-draft-offer" hidden>Unsaved draft · <button type="button" class="journal-link-btn" data-draft-restore>Restore</button></span>{{end}}
 			<span class="journal-draft" hidden>Draft restored · <button type="button" class="journal-link-btn" data-draft-discard>Discard</button></span>
 		</div>
 		<label class="visually-hidden" for="journal-body">Entry</label>
@@ -98,5 +113,15 @@
 		<button type="button" class="journal-icon-btn" data-photo-move="-1" aria-label="Move earlier" title="Move earlier">{{ticon "arrow-left"}}</button>
 		<button type="button" class="journal-icon-btn" data-photo-move="1" aria-label="Move later" title="Move later">{{ticon "arrow-right"}}</button>
 		<button type="button" class="journal-icon-btn" data-photo-remove aria-label="Remove photo" title="Remove photo">{{ticon "close"}}</button>
+	</span>
+</div>{{end}}
+
+{{/* journal-prompt is the quiet line above the title; the buttons need script. */}}
+{{define "journal-prompt"}}<div class="journal-prompt" id="journal-prompt">
+	<p class="journal-prompt-text" dir="auto">{{.Text}}</p>
+	<span class="journal-prompt-actions">
+		<button type="button" class="journal-icon-btn" data-prompt-use aria-label="Use this prompt" title="Use this prompt" hidden>{{ticon "plus"}}</button>
+		<button type="button" class="journal-icon-btn" aria-label="Another prompt" title="Another prompt" hx-get="/journal/prompt?exclude={{.Exclude}}" hx-target="#journal-prompt" hx-swap="outerHTML" hidden>{{ticon "shuffle"}}</button>
+		<button type="button" class="journal-icon-btn" data-prompt-dismiss aria-label="Dismiss prompt" title="Dismiss prompt" hidden>{{ticon "close"}}</button>
 	</span>
 </div>{{end}}

@@ -106,7 +106,7 @@
 	// ---- drafts -------------------------------------------------------------
 	// DRAFT_KEYS are the fields a draft keeps. Photos are not among them:
 	// a reload restores the words, place and coordinates only.
-	var DRAFT_KEYS = ["title", "body", "date", "time", "tags", "place", "lat", "lng"];
+	var DRAFT_KEYS = ["title", "body", "date", "time", "tags", "place", "lat", "lng", "mood"];
 
 	function fields(form) {
 		var f = {};
@@ -118,6 +118,22 @@
 		var d = {};
 		DRAFT_KEYS.forEach(function (k) { d[k] = f[k] ? f[k].value : ""; });
 		return d;
+	}
+
+	// restoreField puts a saved value back. A radio group is a RadioNodeList whose
+	// value setter checks the matching radio but, for "", checks nothing and
+	// clears nothing: so the group is cleared by hand.
+	function restoreField(el, value) {
+		if (typeof RadioNodeList !== "undefined" && el instanceof RadioNodeList) {
+			var picked = "";
+			Array.prototype.forEach.call(el, function (r) {
+				r.checked = r.value === value;
+				if (r.checked) picked = r.value;
+			});
+			if (el[0] && el[0].closest(".journal-chips")) el[0].closest(".journal-chips").dataset.mood = picked;
+			return;
+		}
+		el.value = value;
 	}
 
 	// changed tells the form's listeners (draft, details summary) that the
@@ -160,7 +176,7 @@
 		var form = $("form.journal-compose");
 		if (!form || !form.dataset.draftKey) return;
 		var key = form.dataset.draftKey, f = fields(form);
-		var notice = $(".journal-draft", form), count = $(".journal-wordcount", form);
+		var notice = $(".journal-draft:not(.journal-draft-offer)", form), offer = $(".journal-draft-offer", form), count = $(".journal-wordcount", form);
 		var timer = null, savedAt = "";
 
 		function remove() { store(function () { localStorage.removeItem(key); }); }
@@ -177,6 +193,15 @@
 			updateCount();
 		}
 
+		function applyDraft(d) {
+			DRAFT_KEYS.forEach(function (k) {
+				if (f[k] && typeof d[k] === "string") restoreField(f[k], d[k]);
+			});
+			showCoords(form);
+			if (notice) notice.hidden = false;
+			if (f.body) f.body.dispatchEvent(new Event("input", { bubbles: true }));
+		}
+
 		// Back on the form means the last save did not land.
 		store(function () { sessionStorage.removeItem(PENDING); });
 
@@ -187,13 +212,18 @@
 			DRAFT_KEYS.forEach(function (k) {
 				if (typeof d[k] === "string" && d[k] !== cur[k]) differs = true;
 			});
-			if (differs) {
-				DRAFT_KEYS.forEach(function (k) {
-					if (f[k] && typeof d[k] === "string") f[k].value = d[k];
-				});
-				showCoords(form);
-				if (notice) notice.hidden = false;
-				if (f.body) f.body.dispatchEvent(new Event("input", { bubbles: true }));
+			if (differs && form.dataset.prefilled && offer) {
+				// Written from a template: the draft waits for a click.
+				offer.hidden = false;
+				var restore = $("[data-draft-restore]", offer);
+				if (restore) {
+					restore.addEventListener("click", function () {
+						offer.hidden = true;
+						applyDraft(d);
+					});
+				}
+			} else if (differs) {
+				applyDraft(d);
 			}
 		}
 		updateCount();
@@ -274,7 +304,13 @@
 
 	function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
-	// The closed summary names what is set: Home · 2 tags · 1 photo ▸.
+	// checkedMood is the label of the chosen mood chip in root, "" for none.
+	function checkedMood(root) {
+		var r = $('input[name="mood"]:checked', root), l = r && r.id ? $('label[for="' + r.id + '"]', root) : null;
+		return l ? l.textContent.trim() : "";
+	}
+
+	// The closed summary names what is set: Steady · Home · 2 tags · 1 photo ▸.
 	function detailsSummary() {
 		var det = $("details.journal-details");
 		if (!det) return;
@@ -282,7 +318,8 @@
 		var tags = $("#journal-tags"), place = $("#journal-place"), box = $("#journal-photos");
 		function update() {
 			if (det.open) { label.textContent = "Details ▾"; return; }
-			var parts = [], n;
+			var parts = [], n, mood = checkedMood(det.closest("form") || det);
+			if (mood) parts.push(mood);
 			if (place && place.value.trim()) parts.push(place.value.trim());
 			n = tags ? countTags(tags.value) : 0;
 			if (n) parts.push(plural(n, "tag", "tags"));
@@ -295,6 +332,119 @@
 		// the form as input events.
 		(det.closest("form") || det).addEventListener("input", update);
 		update();
+	}
+
+	// ---- mood chips ---------------------------------------------------------
+	// A radio group can't be cleared by the person using it, so clicking the
+	// chosen chip again unchecks it. The group remembers its last choice in
+	// data-mood; a group that has none (swapped in fresh) had nothing chosen.
+	function moodChips() {
+		document.addEventListener("click", function (e) {
+			var r = e.target;
+			if (!r || r.tagName !== "INPUT" || r.type !== "radio" || r.name !== "mood") return;
+			var group = r.closest(".journal-chips");
+			if (!group) return;
+			if (r.checked && group.dataset.mood === r.value) {
+				r.checked = false;
+				group.dataset.mood = "";
+				changed(r);
+				return;
+			}
+			group.dataset.mood = r.checked ? r.value : "";
+		});
+		Array.prototype.forEach.call(document.querySelectorAll(".journal-chips"), function (g) {
+			var on = $('input[name="mood"]:checked', g);
+			g.dataset.mood = on ? on.value : "";
+		});
+	}
+
+	// ---- prompt -------------------------------------------------------------
+	// The quiet line above the title. Its buttons need script, so they start
+	// hidden. Dismiss is remembered for the rest of the day (local date); Use
+	// puts the prompt at the top of the body as a quote.
+	var PROMPT_KEY = "journal:prompt-dismissed";
+
+	function today() {
+		var d = new Date();
+		return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+	}
+
+	function promptLine() {
+		var form = $("form.journal-compose");
+		var body = form && form.elements.body;
+		var line = $("#journal-prompt");
+		if (!line || !body) return;
+		var gone = store(function () { return localStorage.getItem(PROMPT_KEY); }) === today();
+		if (gone || /\S/.test(body.value)) { line.hidden = true; return; }
+
+		function show(root) {
+			Array.prototype.forEach.call(root.querySelectorAll("button"), function (b) { b.hidden = false; });
+		}
+		show(line);
+		// A shuffle swaps in a fresh block (buttons hidden again): htmx:load
+		// fires for it, and the clicks are delegated so nothing is re-wired.
+		document.body.addEventListener("htmx:load", function (e) {
+			var t = e.target;
+			if (t && t.id === "journal-prompt") show(t);
+		});
+		document.addEventListener("click", function (e) {
+			var el = e.target && e.target.closest ? e.target.closest("[data-prompt-use], [data-prompt-dismiss]") : null;
+			var cur = $("#journal-prompt");
+			if (!el || !cur) return;
+			if (el.hasAttribute("data-prompt-use")) {
+				var text = $(".journal-prompt-text", cur).textContent.trim();
+				body.value = "> " + text + "\n\n" + body.value;
+				body.dispatchEvent(new Event("input", { bubbles: true }));
+				body.focus();
+				body.setSelectionRange(text.length + 4, text.length + 4);
+			} else {
+				store(function () { localStorage.setItem(PROMPT_KEY, today()); });
+			}
+			cur.hidden = true;
+		});
+	}
+
+	// templatePicker fills the body (and tags) from the chosen template. It asks
+	// first when the body already has text, and puts the picker back on Cancel.
+	function templatePicker() {
+		var form = $("form.journal-compose");
+		var sel = $("#journal-template");
+		if (!form || !sel) return;
+		var body = form.elements.body, tags = form.elements.tags;
+		var label = $('label[for="journal-template"]');
+		if (label) label.hidden = false;
+		sel.hidden = false;
+		var prev = sel.value;
+		sel.addEventListener("change", function () {
+			var opt = sel.options[sel.selectedIndex];
+			if (!opt || !opt.value) { prev = ""; return; }
+			if (/\S/.test(body.value) && !window.confirm("Replace what you've written with this template?")) {
+				sel.value = prev;
+				return;
+			}
+			prev = opt.value;
+			body.value = opt.getAttribute("data-body") || "";
+			body.dispatchEvent(new Event("input", { bubbles: true }));
+			var line = $("#journal-prompt");
+			if (line) line.hidden = true;
+			var add = (opt.getAttribute("data-tags") || "").split(",");
+			if (tags && opt.getAttribute("data-tags")) {
+				var have = {};
+				var list = tags.value.split(",").map(function (t) { return t.trim(); }).filter(Boolean);
+				list.forEach(function (t) { have[t.replace(/^#+/, "").trim().toLowerCase()] = true; });
+				add.forEach(function (t) {
+					t = t.trim();
+					var k = t.replace(/^#+/, "").trim().toLowerCase();
+					if (k && !have[k]) { have[k] = true; list.push(t); }
+				});
+				tags.value = list.join(", ");
+				tags.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+			var nl = body.value.indexOf("\n");
+			var at = nl < 0 ? body.value.length : nl;
+			body.focus();
+			body.setSelectionRange(at, at);
+		});
 	}
 
 	// ---- photos -------------------------------------------------------------
@@ -662,6 +812,9 @@
 		formattingBar();
 		fullScreen();
 		drafts();
+		moodChips();
+		promptLine();
+		templatePicker();
 		savedDraft();
 		metaLine();
 		detailsSummary();

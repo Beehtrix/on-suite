@@ -2,6 +2,7 @@ package journal_test
 
 import (
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func TestJournalScriptIsServed(t *testing.T) {
 		t.Errorf("Content-Type = %q", ct)
 	}
 	body := rec.Body.String()
-	for _, fn := range []string{"autoGrow", "formattingBar", "fullScreen", "drafts", "savedDraft", "metaLine", "detailsSummary", "preview", "notices", "photos", "quickPhoto", "exifChip", "place", "lightbox"} {
+	for _, fn := range []string{"autoGrow", "formattingBar", "fullScreen", "drafts", "savedDraft", "metaLine", "detailsSummary", "preview", "notices", "photos", "quickPhoto", "exifChip", "place", "lightbox", "moodChips", "promptLine", "templatePicker"} {
 		if !strings.Contains(body, "function "+fn) {
 			t.Errorf("journal.js lacks function %s", fn)
 		}
@@ -74,6 +75,22 @@ func TestNoInlineScriptOrStyle(t *testing.T) {
 					t.Errorf("%s: %s attribute", p, a.Key)
 				}
 			}
+		}
+	}
+}
+
+// A second declaration of a function hoists over the first and silently
+// replaces it, so every function declared in the script's own scope (one tab in) in journal.js needs its own name.
+func TestJournalScriptHasNoDuplicateFunctions(t *testing.T) {
+	s := newServer(t)
+	rec := s.Do(t, s.Alice, httptest.NewRequest("GET", "/journal/journal.js", nil))
+	seen := map[string]int{}
+	for _, m := range regexp.MustCompile(`(?m)^\tfunction\s+(\w+)\s*\(`).FindAllStringSubmatch(rec.Body.String(), -1) {
+		seen[m[1]]++
+	}
+	for name, n := range seen {
+		if n > 1 {
+			t.Errorf("journal.js declares function %s %d times", name, n)
 		}
 	}
 }

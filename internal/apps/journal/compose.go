@@ -30,6 +30,56 @@ type composeView struct {
 	// place's "lat, lng" for display, blank when there are none.
 	Photos []photoTile
 	Coords string
+	// Prompt is the quiet line above the title, set only on a new entry.
+	Prompt *promptView
+	// Starters and Custom fill the template picker: the built-ins and the
+	// user's own.
+	Starters, Custom []pickerOption
+	// Prefilled marks a form filled from ?template=, so script offers a
+	// leftover draft instead of restoring it over the template.
+	Prefilled bool
+}
+
+// promptView is the rotating prompt. Exclude is the comma-separated indexes
+// already shown, this one included, for the next shuffle.
+type promptView struct {
+	Index   int
+	Text    string
+	Exclude string
+}
+
+// newPrompt picks a prompt that is not in exclude and records it in Exclude,
+// keeping at most the last 59 indexes so a shuffle always has somewhere to go.
+func (a *App) newPrompt(exclude []int) *promptView {
+	i := PickPrompt(exclude, a.intn)
+	shown := append(append([]int(nil), exclude...), i)
+	if len(shown) > len(prompts)-1 {
+		shown = shown[len(shown)-(len(prompts)-1):]
+	}
+	parts := make([]string, len(shown))
+	for k, n := range shown {
+		parts[k] = strconv.Itoa(n)
+	}
+	return &promptView{Index: i, Text: prompts[i], Exclude: strings.Join(parts, ",")}
+}
+
+// prompt answers the shuffle button with another prompt.
+func (a *App) prompt(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.userID(w, r); !ok {
+		return
+	}
+	var exclude []int
+	for _, f := range strings.Split(r.URL.Query().Get("exclude"), ",") {
+		if len(exclude) == len(prompts) {
+			break
+		}
+		if n, err := strconv.Atoi(f); err == nil {
+			exclude = append(exclude, n)
+		}
+	}
+	if err := a.deps.Render.Fragment(w, http.StatusOK, "journal/compose", "journal-prompt", a.newPrompt(exclude)); err != nil {
+		a.deps.Errors.Internal(w, r, err)
+	}
 }
 
 // DraftKey is the localStorage key journal.js keeps this form's draft under.
@@ -78,13 +128,17 @@ func (a *App) composeView(r *http.Request, userID, id int64, in EntryInput, errs
 	for i, p := range attachable {
 		tiles[i] = newPhotoTile(p, captions[p.ID])
 	}
-	return composeView{
+	v := composeView{
 		ID: id, In: in, Errors: errs, TagOptions: tags,
-		DetailsOpen: errs["date"] != "" || errs["time"] != "" || errs["place"] != "" || errs["coords"] != "" || errs["photos"] != "",
+		DetailsOpen: errs["date"] != "" || errs["time"] != "" || errs["place"] != "" || errs["coords"] != "" || errs["photos"] != "" || errs["mood"] != "",
 		MetaLine:    metaLine(in, a.store.Now()),
 		Photos:      tiles,
 		Coords:      coordsText(in.Lat, in.Lng),
-	}, nil
+	}
+	if err := a.fillPicker(r, userID, &v); err != nil {
+		return composeView{}, err
+	}
+	return v, nil
 }
 
 // coordsText is "lat, lng" to four places, or "" when either is blank or
@@ -118,10 +172,25 @@ func (a *App) composeNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := a.store.Now().In(time.Local)
-	v, err := a.composeView(r, userID, 0, EntryInput{Date: now.Format("2006-01-02"), Time: now.Format("15:04")}, nil)
+	in := EntryInput{Date: now.Format("2006-01-02"), Time: now.Format("15:04")}
+	key := r.URL.Query().Get("template")
+	if key != "" {
+		o, err := a.templateOption(r, userID, key)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		in.Body, in.Tags = o.Body, o.Tags
+	}
+	v, err := a.composeView(r, userID, 0, in, nil)
 	if err != nil {
 		a.fail(w, r, err)
 		return
+	}
+	if key == "" {
+		v.Prompt = a.newPrompt(nil)
+	} else {
+		v.Prefilled = true
 	}
 	a.renderCompose(w, r, http.StatusOK, v)
 }
@@ -164,7 +233,7 @@ func (a *App) composeEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	at := e.At.In(time.Local)
-	in := EntryInput{Title: e.Title, Body: e.Body, Date: at.Format("2006-01-02"), Time: at.Format("15:04"), Tags: strings.Join(e.Tags, ", "), Place: e.Place}
+	in := EntryInput{Title: e.Title, Body: e.Body, Date: at.Format("2006-01-02"), Time: at.Format("15:04"), Tags: strings.Join(e.Tags, ", "), Place: e.Place, Mood: e.Mood}
 	if e.Lat != nil && e.Lng != nil {
 		in.Lat = strconv.FormatFloat(*e.Lat, 'f', -1, 64)
 		in.Lng = strconv.FormatFloat(*e.Lng, 'f', -1, 64)
@@ -218,7 +287,7 @@ func (a *App) formInput(w http.ResponseWriter, r *http.Request) (EntryInput, boo
 	in := EntryInput{
 		Title: r.PostFormValue("title"), Body: r.PostFormValue("body"),
 		Date: r.PostFormValue("date"), Time: r.PostFormValue("time"), Tags: r.PostFormValue("tags"),
-		Place: r.PostFormValue("place"), Lat: r.PostFormValue("lat"), Lng: r.PostFormValue("lng"),
+		Place: r.PostFormValue("place"), Mood: r.PostFormValue("mood"), Lat: r.PostFormValue("lat"), Lng: r.PostFormValue("lng"),
 	}
 	seen := map[int64]bool{}
 	for _, raw := range r.PostForm["photo"] {

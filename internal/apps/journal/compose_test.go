@@ -59,7 +59,6 @@ func TestNewFormIsPaper(t *testing.T) {
 	if v, _ := htmlassert.Attr(doc.MustHave(`input[name="title"]`), "placeholder"); v != "Title, if you like" {
 		t.Errorf("title placeholder = %q", v)
 	}
-	doc.MustNotHave(".journal-prompt")
 	tags := doc.MustHave(`details.journal-details input[name="tags"]`)
 	if v, _ := htmlassert.Attr(tags, "list"); v != "journal-tag-options" {
 		t.Errorf("tags list = %q", v)
@@ -442,4 +441,283 @@ func TestBadCoordsOpenDetails(t *testing.T) {
 	if !strings.Contains(doc.Text(), "Those coordinates don't look right.") {
 		t.Error("coords error missing")
 	}
+}
+
+func TestComposerHasMoodChips(t *testing.T) {
+	s := newServer(t)
+	doc := s.Get(t, s.Alice, "/journal/new")
+	doc.MustHave(`.journal-chips`)
+	if v, _ := htmlassert.Attr(doc.MustHave(`.journal-chips`), "role"); v != "radiogroup" {
+		t.Errorf("role = %q", v)
+	}
+	if v, _ := htmlassert.Attr(doc.MustHave(`.journal-chips`), "aria-label"); v != "Mood" {
+		t.Errorf("aria-label = %q", v)
+	}
+	radios := doc.QueryAll(`details.journal-details input[name="mood"]`)
+	want := []string{"great", "good", "steady", "low", "rough"}
+	labels := []string{"Great", "Good", "Steady", "Low", "Rough"}
+	if len(radios) != 5 {
+		t.Fatalf("radios = %d, want 5", len(radios))
+	}
+	for i, r := range radios {
+		if v, _ := htmlassert.Attr(r, "value"); v != want[i] {
+			t.Errorf("radio %d value = %q", i, v)
+		}
+		if v, _ := htmlassert.Attr(r, "type"); v != "radio" {
+			t.Errorf("radio %d type = %q", i, v)
+		}
+		if _, ok := htmlassert.Attr(r, "checked"); ok {
+			t.Errorf("radio %d is checked on a new entry", i)
+		}
+		if v, _ := htmlassert.Attr(r, "id"); v != "journal-mood-"+want[i] {
+			t.Errorf("radio %d id = %q", i, v)
+		}
+	}
+	for i, l := range doc.QueryAll(`.journal-chips label.journal-chip`) {
+		if got := htmlassert.Text(l); got != labels[i] {
+			t.Errorf("label %d = %q", i, got)
+		}
+		if v, _ := htmlassert.Attr(l, "for"); v != "journal-mood-"+want[i] {
+			t.Errorf("label %d for = %q", i, v)
+		}
+	}
+	var found bool
+	for _, n := range doc.QueryAll(`.journal-details-label`) {
+		if htmlassert.Text(n) == "Mood" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no Mood label in the details grid")
+	}
+
+	e, err := s.Store.Create(context.Background(), s.Alice.User.ID, journal.EntryFields{Body: "x", At: localAt(2026, 12, 1, 9, 0).UTC(), Date: "2026-12-01", Mood: "low", Words: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := s.Get(t, s.Alice, "/journal/edit/"+idStr(e.ID))
+	if _, ok := htmlassert.Attr(edit.MustHave(`#journal-mood-low`), "checked"); !ok {
+		t.Error("low is not checked on the edit form")
+	}
+	checked := 0
+	for _, r := range edit.QueryAll(`input[name="mood"]`) {
+		if _, ok := htmlassert.Attr(r, "checked"); ok {
+			checked++
+		}
+	}
+	if checked != 1 {
+		t.Errorf("checked radios = %d, want 1", checked)
+	}
+}
+
+func TestCreateWithMood(t *testing.T) {
+	s := newServer(t)
+	rec := s.Post(t, s.Alice, "/journal/new", composeForm("Bright.", nil, url.Values{"mood": {"great"}}))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	list, _, err := s.Store.List(context.Background(), s.Alice.User.ID, journalListAll)
+	if err != nil || len(list) != 1 || list[0].Mood != "great" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+
+	for _, bad := range []string{"happy", "GREAT", " good"} {
+		rec = s.Post(t, s.Alice, "/journal/new", composeForm("Odd.", nil, url.Values{"mood": {bad}}))
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("mood %q status = %d, want 422", bad, rec.Code)
+		}
+		doc := parse(t, rec)
+		if got := htmlassert.Text(doc.MustHave(".journal-field-error")); got != "Pick one of the moods." {
+			t.Errorf("mood %q error = %q", bad, got)
+		}
+		doc.MustHave(`details[open]`)
+	}
+}
+
+func TestNewEntryShowsAPrompt(t *testing.T) {
+	s := newServer(t)
+	doc := s.Get(t, s.Alice, "/journal/new")
+	text := htmlassert.Text(doc.MustHave(`#journal-prompt .journal-prompt-text`))
+	found := false
+	for _, p := range journal.Prompts() {
+		if p == strings.TrimSpace(text) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("prompt text %q is not one of Prompts()", text)
+	}
+	labels := map[string]bool{}
+	for _, b := range doc.QueryAll(`#journal-prompt button`) {
+		if _, ok := htmlassert.Attr(b, "hidden"); !ok {
+			t.Error("a prompt button is not hidden until script")
+		}
+		l, _ := htmlassert.Attr(b, "aria-label")
+		labels[l] = true
+		if l == "Another prompt" {
+			if hx, _ := htmlassert.Attr(b, "hx-get"); !strings.HasPrefix(hx, "/journal/prompt?exclude=") {
+				t.Errorf("hx-get = %q", hx)
+			}
+		}
+	}
+	if len(labels) != 3 || !labels["Use this prompt"] || !labels["Another prompt"] || !labels["Dismiss prompt"] {
+		t.Errorf("button labels = %v", labels)
+	}
+	e := write(t, s, s.Alice.User.ID, localAt(2026, 12, 1, 7, 42), "", "Pillow fort.")
+	s.Get(t, s.Alice, "/journal/edit/"+strconv.FormatInt(e.ID, 10)).MustNotHave(`#journal-prompt`)
+}
+
+func TestAnotherPrompt(t *testing.T) {
+	s := newServer(t)
+	var ex []string
+	for i := 0; i < 60; i++ {
+		if i != 12 {
+			ex = append(ex, strconv.Itoa(i))
+		}
+	}
+	doc := s.Get(t, s.Alice, "/journal/prompt?exclude="+strings.Join(ex, ","))
+	if got := strings.TrimSpace(htmlassert.Text(doc.MustHave(`.journal-prompt-text`))); got != journal.Prompts()[12] {
+		t.Errorf("text = %q, want %q", got, journal.Prompts()[12])
+	}
+	for _, q := range []string{
+		func() string {
+			var all []string
+			for i := 0; i < 60; i++ {
+				all = append(all, strconv.Itoa(i))
+			}
+			return strings.Join(all, ",")
+		}(),
+		"a,,-1,999",
+		"",
+	} {
+		s.Get(t, s.Alice, "/journal/prompt?exclude="+q).MustHave(`#journal-prompt .journal-prompt-text`)
+	}
+	rec := s.Do(t, nil, httptest.NewRequest("GET", "/journal/prompt?exclude=", nil))
+	if rec.Code != http.StatusSeeOther {
+		t.Errorf("anonymous = %d, want 303", rec.Code)
+	}
+}
+
+func TestComposerTemplatePicker(t *testing.T) {
+	s := newServer(t)
+	doc := s.Get(t, s.Alice, "/journal/new")
+	sel := doc.MustHave(`#journal-template`)
+	if sel.Data != "select" {
+		t.Errorf("#journal-template is a %s", sel.Data)
+	}
+	if _, ok := htmlassert.Attr(sel, "name"); ok {
+		t.Error("the picker has a name, so it would reach the server")
+	}
+	if _, ok := htmlassert.Attr(sel, "hidden"); !ok {
+		t.Error("the picker is not hidden until script")
+	}
+	lbl := doc.MustHave(`label[for="journal-template"]`)
+	if _, ok := htmlassert.Attr(lbl, "hidden"); !ok {
+		t.Error("the label is not hidden until script")
+	}
+	if got := htmlassert.Text(lbl); got != "Template" {
+		t.Errorf("label = %q", got)
+	}
+	opts := doc.QueryAll(`#journal-template option`)
+	if len(opts) != 1+len(journal.Starters()) || htmlassert.Text(opts[0]) != "None" {
+		t.Fatalf("options = %d, first %q", len(opts), htmlassert.Text(opts[0]))
+	}
+	if v, _ := htmlassert.Attr(opts[0], "value"); v != "" {
+		t.Errorf("None value = %q", v)
+	}
+	built := doc.QueryAll(`optgroup[label="Built-in"] option`)
+	starters := journal.Starters()
+	if len(built) != len(starters) {
+		t.Fatalf("%d built-in options, want %d", len(built), len(starters))
+	}
+	for i, o := range built {
+		if v, _ := htmlassert.Attr(o, "value"); v != starters[i].Key {
+			t.Errorf("option %d value = %q", i, v)
+		}
+		if b, _ := htmlassert.Attr(o, "data-body"); b != starters[i].Body {
+			t.Errorf("option %d data-body = %q", i, b)
+		}
+	}
+	doc.MustNotHave(`optgroup[label="Yours"]`)
+
+	mine := mkTemplate(t, s, s.Alice.User.ID, "Gratitude", "Thanks for\nmore", "grateful, calm")
+	mkTemplate(t, s, s.Bob.User.ID, "Bobs secret", "x", "")
+	doc = s.Get(t, s.Alice, "/journal/new")
+	yours := doc.QueryAll(`optgroup[label="Yours"] option`)
+	if len(yours) != 1 {
+		t.Fatalf("%d options under Yours, want 1", len(yours))
+	}
+	o := yours[0]
+	if v, _ := htmlassert.Attr(o, "value"); v != idStr(mine.ID) {
+		t.Errorf("value = %q", v)
+	}
+	if b, _ := htmlassert.Attr(o, "data-body"); b != "Thanks for\nmore" {
+		t.Errorf("data-body = %q", b)
+	}
+	if g, _ := htmlassert.Attr(o, "data-tags"); g != "grateful, calm" {
+		t.Errorf("data-tags = %q", g)
+	}
+	if strings.Contains(doc.Text(), "Bobs secret") {
+		t.Error("Bob's template is in Alice's picker")
+	}
+}
+
+func TestNewFromTemplate(t *testing.T) {
+	s := newServer(t)
+	doc := s.Get(t, s.Alice, "/journal/new?template=weekly")
+	w, _ := journal.StarterByKey("weekly")
+	if got := htmlassert.Text(doc.MustHave(`textarea.journal-body`)); got != strings.Join(strings.Fields(w.Body), " ") {
+		t.Errorf("body = %q", got)
+	}
+	doc.MustNotHave(`#journal-prompt`)
+	if v, _ := htmlassert.Attr(doc.MustHave(`form.journal-compose`), "data-prefilled"); v != "template" {
+		t.Errorf("data-prefilled = %q, want template", v)
+	}
+	doc.MustHave(`.journal-draft-offer [data-draft-restore]`)
+	mustHidden(t, doc, `.journal-draft-offer`)
+	if got := htmlassert.Text(doc.MustHave(`.journal-draft-offer`)); got != "Unsaved draft · Restore" {
+		t.Errorf("offer = %q", got)
+	}
+	blank := s.Get(t, s.Alice, "/journal/new")
+	if _, ok := htmlassert.Attr(blank.MustHave(`form.journal-compose`), "data-prefilled"); ok {
+		t.Error("blank form has data-prefilled")
+	}
+	blank.MustNotHave(`[data-draft-restore]`)
+
+	mine := mkTemplate(t, s, s.Alice.User.ID, "Gratitude", "Thanks for\nmore", "grateful, calm")
+	doc = s.Get(t, s.Alice, "/journal/new?template="+idStr(mine.ID))
+	if got := htmlassert.Text(doc.MustHave(`textarea.journal-body`)); got != "Thanks for more" {
+		t.Errorf("body = %q", got)
+	}
+	if v, _ := htmlassert.Attr(doc.MustHave(`#journal-tags`), "value"); v != "grateful, calm" {
+		t.Errorf("tags = %q", v)
+	}
+	doc.MustNotHave(`#journal-prompt`)
+
+	bob := mkTemplate(t, s, s.Bob.User.ID, "Bobs secret", "x", "")
+	for _, bad := range []string{idStr(bob.ID), "nope", "0", "-1", "abc"} {
+		if rec := s.Do(t, s.Alice, httptest.NewRequest("GET", "/journal/new?template="+bad, nil)); rec.Code != 404 {
+			t.Errorf("template=%s = %d, want 404", bad, rec.Code)
+		}
+	}
+}
+
+func TestPickerOnEditAndReRender(t *testing.T) {
+	s := newServer(t)
+	mkTemplate(t, s, s.Alice.User.ID, "Gratitude", "Thanks", "calm")
+	e := write(t, s, s.Alice.User.ID, localAt(2026, 12, 1, 7, 42), "", "Pillow fort.")
+	check := func(name string, doc *htmlassert.Doc) {
+		if n := len(doc.QueryAll(`optgroup[label="Built-in"] option`)); n != 4 {
+			t.Errorf("%s: %d built-in options, want 4", name, n)
+		}
+		if n := len(doc.QueryAll(`optgroup[label="Yours"] option`)); n != 1 {
+			t.Errorf("%s: %d own options, want 1", name, n)
+		}
+	}
+	check("edit", s.Get(t, s.Alice, "/journal/edit/"+idStr(e.ID)))
+	rec := s.Post(t, s.Alice, "/journal/new", url.Values{"body": {"  "}, "date": {"2026-11-28"}, "time": {"16:05"}})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	check("refused save", parse(t, rec))
 }

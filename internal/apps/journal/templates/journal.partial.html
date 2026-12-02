@@ -1,7 +1,8 @@
 {{/* ON Journal's shared blocks. */}}
 {{/* journal-head takes a dict: Filters, the timeline's view (nil on pages
-     without the search and tag filter), Current, true on the timeline
-     (the sub-nav's Journal tab is then the current page), and Plain, true on a page whose own
+     without the search and tag filter), Tab, "journal" on the timeline or
+     "templates" on the Templates pages (that sub-nav tab is then the
+     current page), and Plain, true on a page whose own
      h1 is the entry (the header then is not a heading). */}}
 {{define "journal-head"}}
 <div class="journal-head">
@@ -10,7 +11,8 @@
 	<a class="button primary" href="/journal/new">New entry</a>
 </div>
 <nav class="journal-subnav" aria-label="Journal">
-	<a href="/journal/"{{if .Current}} aria-current="page"{{end}}>Journal</a>
+	<a href="/journal/"{{if eq .Tab "journal"}} aria-current="page"{{end}}>Journal</a>
+	<a href="/journal/templates"{{if eq .Tab "templates"}} aria-current="page"{{end}}>Templates</a>
 	{{with .Filters}}{{template "journal-filters" .}}{{end}}
 	<details class="journal-menu">
 		<summary aria-label="More" title="More">⋯</summary>
@@ -35,6 +37,7 @@
 	<textarea id="journal-quick-body" name="body" rows="3" placeholder="Write a moment…" required>{{.Draft}}</textarea>
 	{{if .Error}}<p class="journal-error" role="alert">{{.Error}}</p>{{end}}
 	<div class="journal-quick-foot">
+		{{template "journal-mood-chips" (dict "Name" "mood" "Current" "" "IDPrefix" "journal-quick-mood")}}
 		<a href="/journal/new">Open full editor →</a>
 		<span class="journal-quick-actions">
 			<span class="journal-quick-file" hidden><span class="journal-quick-file-name"></span><button type="button" class="journal-icon-btn" aria-label="Remove photo" title="Remove photo">{{ticon "close"}}</button></span>
@@ -44,6 +47,18 @@
 	</div>
 </form>
 {{end}}
+
+{{/* journal-mood-chips is the mood picker: one radio per mood, shown as
+     chips. Name is the field, Current the chosen mood ("" for none) and
+     IDPrefix keeps the ids apart when two pickers share a page. */}}
+{{define "journal-mood-chips"}}<div class="journal-chips" role="radiogroup" aria-label="Mood">
+	{{template "journal-mood-chip" (dict "D" . "Value" "great" "Label" "Great")}}
+	{{template "journal-mood-chip" (dict "D" . "Value" "good" "Label" "Good")}}
+	{{template "journal-mood-chip" (dict "D" . "Value" "steady" "Label" "Steady")}}
+	{{template "journal-mood-chip" (dict "D" . "Value" "low" "Label" "Low")}}
+	{{template "journal-mood-chip" (dict "D" . "Value" "rough" "Label" "Rough")}}
+</div>{{end}}
+{{define "journal-mood-chip"}}<input type="radio" class="visually-hidden" name="{{.D.Name}}" value="{{.Value}}" id="{{.D.IDPrefix}}-{{.Value}}"{{if eq .Value .D.Current}} checked{{end}}><label for="{{.D.IDPrefix}}-{{.Value}}" class="journal-chip">{{.Label}}</label>{{end}}
 
 {{/* journal-filters is the search box and tag filter, right-aligned in the
      sub-nav. They live outside #journal-stream so a swap never replaces the box being typed in. */}}
@@ -63,6 +78,8 @@
 		{{$tag := .Tag}}
 		{{range .Tags}}<option value="{{.}}"{{if eq . $tag}} selected{{end}}>{{.}}</option>{{end}}
 	</select>
+	{{if .Mood}}<input type="hidden" name="mood" value="{{.Mood}}">
+	<span class="journal-mood-filter">Mood: {{.MoodLabel}} <a href="{{.MoodClearURL}}" aria-label="Clear mood filter" title="Clear mood filter">{{ticon "close"}}</a></span>{{end}}
 	<noscript><button type="submit">Search</button></noscript>
 </form>
 {{end}}
@@ -99,7 +116,7 @@
      excerpt. */}}
 {{define "journal-card"}}
 <article class="journal-card{{if .Short}} journal-card-short{{end}}">
-	<div class="journal-meta"><a href="/journal/e/{{.ID}}">{{.Time}}</a>{{if .Place}} · <span dir="auto">{{.Place}}</span>{{end}}</div>
+	<div class="journal-meta"><a href="/journal/e/{{.ID}}">{{.Time}}</a>{{if .Mood}} · <a class="journal-mood" href="/journal/?mood={{.Mood}}">{{.MoodLabel}}</a>{{end}}{{if .Place}} · <span dir="auto">{{.Place}}</span>{{end}}</div>
 	{{if .Short}}
 	<div class="journal-prose">{{.Body}}</div>
 	{{else}}
