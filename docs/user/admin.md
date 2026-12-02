@@ -240,8 +240,8 @@ this server.
 AI access lets people connect an AI assistant, such as Claude, ChatGPT or
 Gemini, to ON Suite, so the assistant can read, and if the person allows
 it, change their own things (today, their ON Books reading log, ON Notes
-outline, ON Reader feeds and ON Later list). Each person connects their
-own assistant and chooses what it may do; the
+outline, ON Reader feeds, ON Later list and ON Journal). Each person
+connects their own assistant and chooses what it may do; the
 [AI assistants guide](ai-assistants.md) explains that side.
 
 It's off until you turn it on. It needs three settings, set on the command
@@ -340,12 +340,14 @@ running. The self-hosting guide explains
 onsuite export sam --data-dir /var/lib/onsuite --out sam.json
 ```
 
-This writes one person's ON Notes, ON Paste, ON Reader, ON Later and ON
-Flash data into a single file you can give them. ON Flash decks come with
-their review progress; pictures and sounds uploaded to cards aren't
-included, only ones added from a web address. ON Later articles come with
-their text, highlights, comments, notes and tags; their pictures aren't
-included, only the web address each one came from.
+This writes one person's ON Notes, ON Paste, ON Reader, ON Later, ON
+Flash and ON Journal data into a single file you can give them. ON Flash
+decks come with their review progress; pictures and sounds uploaded to
+cards aren't included, only ones added from a web address. ON Later
+articles come with their text, highlights, comments, notes and tags;
+their pictures aren't included, only the web address each one came from.
+ON Journal comes with its entries, photo details and templates; the
+photo files aren't included.
 Shared ON Notes bullets keep their share link in the file, so treat the
 file as private; ON Paste's share links aren't included. See
 [Exporting your data](https://github.com/iliafrenkel/on-suite/blob/main/docs/self-hosting/deploying.md#exporting-your-data).

@@ -275,8 +275,13 @@ const pageSize = 30
 // after that entry (0 is the first page). Limit defaults to pageSize.
 type ListFilter struct {
 	Q, Tag, Mood string
-	Before       int64
-	Limit        int
+	// Date limits the list to one day (YYYY-MM-DD); anything else is ignored.
+	Date string
+	// From and To bound entry_date inclusively (YYYY-MM-DD); each is
+	// ignored unless it parses.
+	From, To string
+	Before   int64
+	Limit    int
 }
 
 // List returns one page of userID's live entries, newest first by day, then
@@ -311,6 +316,18 @@ func (st *Store) List(ctx context.Context, userID int64, f ListFilter) ([]Entry,
 	if f.Mood != "" && validMood(f.Mood) {
 		where = append(where, `e.mood = ?`)
 		args = append(args, f.Mood)
+	}
+	if _, err := time.Parse("2006-01-02", f.Date); err == nil {
+		where = append(where, `e.entry_date = ?`)
+		args = append(args, f.Date)
+	}
+	if _, err := time.Parse("2006-01-02", f.From); err == nil {
+		where = append(where, `e.entry_date >= ?`)
+		args = append(args, f.From)
+	}
+	if _, err := time.Parse("2006-01-02", f.To); err == nil {
+		where = append(where, `e.entry_date <= ?`)
+		args = append(args, f.To)
 	}
 	if f.Before > 0 {
 		var date, at string

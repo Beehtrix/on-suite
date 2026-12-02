@@ -162,12 +162,93 @@ see it full size, and press **Esc** or the close button to close it. In the
 reading view, the pencil icon (**Edit**) opens the composer, and the bin
 icon (**Move to trash**) removes the entry.
 
+## On This Day
+
+At the top of the timeline, ON Journal can show you something you wrote on
+this date in an earlier year. It shows one entry, from the most recent
+earlier year that has one, headed **On this day** with that date. Click it
+to read the entry. If you wrote nothing on this date in earlier years, the
+strip doesn't appear. An entry written on 29 February shows on 28 February
+in years without a leap day.
+
+Click **Hide On This Day** to put it away for the rest of the day in this
+browser session; it comes back tomorrow. The strip only appears when you
+open the unfiltered timeline, so a timeline you opened with a search, tag,
+mood or day filter doesn't show it.
+
+## Calendar
+
+Open the **Calendar** tab for a month at a glance. Weeks start on Monday,
+and each day that has entries shows how many. Click a day to list its
+entries below the grid; a day with none says **Nothing written on this
+day.** Use **← Prev** and **Next →** to change month, and **Today** to come
+back to the current one.
+
+## Stats
+
+The **Stats** tab shows how your writing is going:
+
+- **Day streak** — the days in a row you have written, up to today. If you
+  haven't written yet today, the streak still counts up to yesterday; it
+  only breaks once a whole day passes with nothing.
+- **Longest streak** — your best run of days in a row.
+- **Days written in** this month, such as **Days written in December**.
+- **Entries** and **Words** — totals across your journal.
+
+Under the cards, **The last 12 months** is a grid with a square for every
+day, in weeks from Monday. A darker square means more words written that
+day: a little (under 100 words), a fair amount (100 to 399), or a lot (400
+or more). Days still to come stay empty. When there isn't room for a full year, such as on a phone, it shows **The
+last 26 weeks** instead.
+
+**Mood · last 30 days** and **Mood · all time** show a bar for each mood,
+as a share of the entries that have one. A line above them says how many
+of the last 30 days you wrote on, such as **You wrote on 12 of the last 30
+days.**
+
+Entries in the trash don't count towards any of this, and neither do
+entries dated in the future.
+
 ## Tags and search
 
 Tags are short labels, like `family` or `commute`. Click a tag on an entry,
 or pick one from **All tags** at the top, to see only the entries that
 carry it. The search box (**Search entries…**) looks through titles,
 entries, tags and place names. You can search within a tag, too.
+
+To see a single day, add `?date=YYYY-MM-DD` to the address of the timeline;
+a **Day: 28 Nov 2026** chip appears, and **Clear day filter** removes it.
+
+## Export and import
+
+Open **⋯** then **Export / Import** to take your journal with you or bring
+it back.
+
+**Download archive** gives you one ZIP file, `journal-export.zip`, with
+everything in your journal:
+
+- `journal.json` — every entry and template, in one file that other
+  programs can read.
+- `entries/` — one Markdown file for each entry, such as
+  `2026-11-28-123.md`. It starts with the date, time, title, mood, tags and
+  place, then the text and links to its photos. Markdown is plain text, so
+  it opens in any text editor and outlives any app.
+- `photos/` — the photos from your entries, as stored in your journal.
+
+Entries in the trash aren't included.
+
+To bring entries back, choose a Journal archive under **Journal archive**
+and click **Import**. Importing adds new entries; it never changes or
+replaces the ones you have. An entry with the same time, title and text as
+one already in your journal is skipped, and so is a template with the same
+name and text. An entry in your trash doesn't count, so it comes back as a
+new entry. When it's done, the page tells you how many were imported and
+how many were skipped. If anything in the archive is wrong, nothing is
+imported, and the page says what to fix. Archives can be up to 200 MB.
+
+ON Journal is also part of the [complete export](admin.md#exporting-someones-data)
+an admin can make of everything you keep in ON Suite. It has your entries,
+photo details and templates, but not the photo files themselves.
 
 ## The trash
 
@@ -176,3 +257,9 @@ yet; click **Undo** straight afterwards to bring it back. Open **⋯** then
 **Trash** to see what is in there, with how long each entry has left. You
 can **Restore** an entry, **Delete forever**, or **Empty trash**.
 Entries in the trash are deleted forever after 20 days.
+
+## Your assistant and your journal
+
+You can let an AI assistant read your journal, and add entries to it if
+you allow that. It can't edit or delete anything, and it never sees the
+trash. See [AI assistants](ai-assistants.md) for how to connect one.
