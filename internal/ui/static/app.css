@@ -5663,6 +5663,40 @@ input:focus-visible + .journal-chip {
 }
 .journal-mood-filter a { display: inline-flex; color: inherit; }
 .journal-mood-filter svg { width: 14px; height: 14px; }
+.journal-date-filter {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s-1);
+	border-radius: 999px;
+	padding: 1px 4px 1px 10px;
+	background: var(--swatch-soft);
+	color: var(--swatch-line);
+	font: 11px/1.5 var(--font-ui);
+	white-space: nowrap;
+}
+.journal-date-filter a { display: inline-flex; color: inherit; }
+.journal-date-filter svg { width: 14px; height: 14px; }
+.journal-otd {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s-3);
+	border: 1px solid var(--c-border);
+	border-left: 3px solid var(--swatch-line);
+	background: var(--c-bg-subtle);
+	padding: 10px 14px;
+}
+.journal-otd[hidden] { display: none; }
+.journal-otd-body { min-width: 0; }
+.journal-otd-kicker {
+	font: 500 10px/1.4 var(--font-mono);
+	letter-spacing: .1em;
+	text-transform: uppercase;
+	color: var(--swatch-line);
+}
+.journal-otd-text { display: block; margin-top: 2px; color: var(--c-text); text-decoration: none; overflow-wrap: anywhere; }
+.journal-otd-text:hover, .journal-otd-text:focus-visible { text-decoration: underline; }
+.journal-otd .journal-icon-btn { margin-left: auto; flex: 0 0 auto; }
+.journal-otd .journal-icon-btn[hidden] { display: none; }
 .journal-place { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .journal-place input[name="place"] { flex: 1 1 12rem; max-width: 20rem; }
 .journal-place .journal-field-error { flex: 1 1 100%; margin: 0; }
@@ -5875,3 +5909,110 @@ main:has(#journal-fs:checked) .journal-compose { border-radius: 0; min-height: 1
 .journal-prompt-actions { display: flex; margin-left: 4px; }
 .journal-prompt-actions .journal-icon-btn { width: 26px; height: 26px; }
 .journal-prompt-actions .journal-icon-btn .toolbar-icon { width: 15px; height: 15px; }
+
+/* ON Journal: the calendar (J4). A month grid, Monday first; days with
+ * entries are tinted and show their count. */
+.journal-calnav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.journal-cal-title { flex: 1 1 auto; margin: 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 500; }
+.journal-cal {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	border-top: 1px solid var(--c-border);
+	border-left: 1px solid var(--c-border);
+}
+.journal-cal > * {
+	border-right: 1px solid var(--c-border);
+	border-bottom: 1px solid var(--c-border);
+	min-height: 56px;
+	padding: 5px 6px;
+	font: 0.75rem var(--font-mono);
+	color: var(--c-text-faint);
+	position: relative;
+	text-decoration: none;
+}
+.journal-cal .wd {
+	min-height: 0;
+	font-weight: 500;
+	font-size: 0.625rem;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	background: var(--c-bg-subtle);
+}
+.journal-cal a.journal-cal-day { color: var(--c-text); }
+.journal-cal .has { background: var(--swatch-soft); }
+.journal-cal .has::after {
+	content: attr(data-n);
+	position: absolute;
+	right: 6px;
+	bottom: 5px;
+	font: 500 0.625rem var(--font-mono);
+	color: var(--swatch-line);
+}
+.journal-cal .sel { outline: 2px solid var(--swatch-line); outline-offset: -2px; }
+.journal-cal .td { font-weight: 600; }
+.journal-cal a.journal-cal-day:hover { background: var(--c-bg-subtle); }
+.journal-cal a.has:hover { background: var(--swatch-soft); }
+.journal-dayl { margin-top: var(--s-4); }
+@media (max-width: 480px) {
+	.journal-cal > * { min-height: 44px; padding: 4px; }
+	/* Heading on its own line, the three links together under it. */
+	.journal-calnav { gap: var(--s-2); }
+	.journal-cal-title { flex-basis: 100%; }
+}
+
+/* ON Journal: the stats page (J4). Mono readouts, a CSS-grid heatmap and
+ * SVG mood bars. Phones: two cards per row, 26 weeks of heatmap. */
+.journal-stat-cards {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	border: 1px solid var(--c-border);
+}
+.journal-stat { padding: 12px 14px; border-right: 1px solid var(--c-border); min-width: 0; }
+.journal-stat:last-child { border-right: 0; }
+.journal-stat .n { font: 500 1.625rem/1 var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.journal-stat .n.w { color: var(--swatch-line); }
+.journal-stat .l { margin-top: 6px; font-size: 0.6875rem; line-height: 1.3; color: var(--c-text-dim); }
+.journal-sh {
+	margin: var(--s-4) 0 var(--s-2);
+	font: 500 0.6875rem var(--font-mono);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--c-text-faint);
+}
+/* The label row shares the grid's width, so month labels sit under its ends. */
+.journal-hm { width: max-content; max-width: 100%; }
+.journal-heatmap {
+	display: grid;
+	grid-auto-flow: column;
+	grid-template-rows: repeat(7, 9px);
+	grid-auto-columns: 9px;
+	gap: 2px;
+	overflow: hidden;
+}
+.journal-heatmap i { display: block; width: 9px; height: 9px; background: var(--c-bg-subtle); }
+.journal-heatmap i.l1 { background: color-mix(in srgb, var(--swatch-line) 30%, var(--c-bg-subtle)); }
+.journal-heatmap i.l2 { background: color-mix(in srgb, var(--swatch-line) 60%, var(--c-bg-subtle)); }
+.journal-heatmap i.l3 { background: var(--swatch-line); }
+.journal-heatmap i.future { background: transparent; }
+.journal-hml { display: flex; justify-content: space-between; margin-top: 4px; font: 0.625rem var(--font-mono); color: var(--c-text-faint); }
+.journal-hm-short { display: none; }
+.journal-mb { display: grid; grid-template-columns: 64px minmax(0, 1fr) 34px; gap: 8px; align-items: center; margin-bottom: 5px; font-size: 0.75rem; color: var(--c-text-dim); }
+.journal-mb-bar { display: block; width: 100%; height: 8px; border: 1px solid var(--c-border); box-sizing: border-box; }
+.journal-mb-bar rect { fill: var(--swatch-line); }
+.journal-mb .v { font: 0.6875rem var(--font-mono); text-align: right; }
+.journal-enc { margin: var(--s-3) 0 0; font-style: italic; font-size: 0.9375rem; line-height: 1.5; color: var(--c-text-dim); }
+/* The Stats page sizes itself by its own width, not the viewport's: the
+ * suite sidebar eats ~200px of a tablet. Below 620px the cards go two per
+ * row; below 580px (52 weeks need 570px) the heatmap shows 26 weeks. */
+.journal-stats { container-type: inline-size; }
+@container (max-width: 620px) {
+	.journal-stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.journal-stat { border-bottom: 1px solid var(--c-border); }
+	.journal-stat:nth-child(2n) { border-right: 0; }
+	.journal-stat:nth-last-child(-n + 1) { border-bottom: 0; }
+}
+@container (max-width: 580px) {
+	.journal-heatmap i.old { display: none; }
+	.journal-hm-long { display: none; }
+	.journal-hm-short { display: inline; }
+}

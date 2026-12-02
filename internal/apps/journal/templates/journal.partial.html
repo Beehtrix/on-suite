@@ -1,7 +1,7 @@
 {{/* ON Journal's shared blocks. */}}
 {{/* journal-head takes a dict: Filters, the timeline's view (nil on pages
      without the search and tag filter), Tab, "journal" on the timeline or
-     "templates" on the Templates pages (that sub-nav tab is then the
+     "calendar" on the Calendar page, "stats" on the Stats page, "templates" on the Templates pages (that sub-nav tab is then the
      current page), and Plain, true on a page whose own
      h1 is the entry (the header then is not a heading). */}}
 {{define "journal-head"}}
@@ -12,6 +12,8 @@
 </div>
 <nav class="journal-subnav" aria-label="Journal">
 	<a href="/journal/"{{if eq .Tab "journal"}} aria-current="page"{{end}}>Journal</a>
+	<a href="/journal/calendar"{{if eq .Tab "calendar"}} aria-current="page"{{end}}>Calendar</a>
+	<a href="/journal/stats"{{if eq .Tab "stats"}} aria-current="page"{{end}}>Stats</a>
 	<a href="/journal/templates"{{if eq .Tab "templates"}} aria-current="page"{{end}}>Templates</a>
 	{{with .Filters}}{{template "journal-filters" .}}{{end}}
 	<details class="journal-menu">
@@ -80,6 +82,8 @@
 	</select>
 	{{if .Mood}}<input type="hidden" name="mood" value="{{.Mood}}">
 	<span class="journal-mood-filter">Mood: {{.MoodLabel}} <a href="{{.MoodClearURL}}" aria-label="Clear mood filter" title="Clear mood filter">{{ticon "close"}}</a></span>{{end}}
+	{{if .Date}}<input type="hidden" name="date" value="{{.Date}}">
+	<span class="journal-date-filter">Day: {{.DateLabel}} <a href="{{.DateClearURL}}" aria-label="Clear day filter" title="Clear day filter">{{ticon "close"}}</a></span>{{end}}
 	<noscript><button type="submit">Search</button></noscript>
 </form>
 {{end}}
