@@ -358,22 +358,33 @@
 		});
 	}
 
-	// ---- mood clear link ----------------------------------------------------
-	// The clear link's href is baked at page load from the then-current search
-	// and tag. Search and the tag select swap only #journal-stream, so without
-	// this the link keeps the values from load. Rebuild it from the form.
-	function moodClearLink() {
+	// ---- filter clear links -------------------------------------------------
+	// The mood and day clear links' hrefs are baked at page load from the
+	// then-current filters. Search and the tag select swap only #journal-stream,
+	// so without this the links keep the values from load. Rebuild each from the
+	// whole form (its hidden mood and date inputs come along), then drop the
+	// filter that link clears and any empty values.
+	function filterClearLinks() {
 		var form = $(".journal-filters");
-		var clear = form && $(".journal-mood-filter a[aria-label]", form);
-		if (!clear) return;
+		if (!form) return;
+		var links = [
+			{ a: $(".journal-mood-filter a[aria-label]", form), name: "mood" },
+			{ a: $(".journal-date-filter a[aria-label]", form), name: "date" }
+		].filter(function (l) { return l.a; });
+		if (!links.length) return;
 		function sync() {
-			var q = (form.elements.q && form.elements.q.value || "").trim();
-			var tag = form.elements.tag && form.elements.tag.value || "";
-			var v = new URLSearchParams();
-			if (q) v.set("q", q);
-			if (tag) v.set("tag", tag);
-			var qs = v.toString();
-			clear.setAttribute("href", qs ? "/journal/?" + qs : "/journal/");
+			var all = new URLSearchParams();
+			new FormData(form).forEach(function (val, key) {
+				if (typeof val !== "string") return;
+				val = key === "q" ? val.trim() : val;
+				if (val) all.set(key, val);
+			});
+			links.forEach(function (l) {
+				var v = new URLSearchParams(all);
+				v.delete(l.name);
+				var qs = v.toString();
+				l.a.setAttribute("href", qs ? "/journal/?" + qs : "/journal/");
+			});
 		}
 		form.addEventListener("input", sync);
 		form.addEventListener("change", sync);
@@ -853,7 +864,7 @@
 		fullScreen();
 		drafts();
 		moodChips();
-		moodClearLink();
+		filterClearLinks();
 		promptLine();
 		onThisDay();
 		templatePicker();
